@@ -91,6 +91,7 @@ class Config:
 ENV_MAP = {
     "OLLAMA_HOST": "ollama_host",
     "LABSCOUT_MODEL": "model",
+    "LABSCOUT_API_KEY": "api_key",           # Bearer token: gateway key or Ollama auth proxy
     "LABSCOUT_NETWORKS": "networks",
     "LABSCOUT_NETBOX_URL": "netbox_url",
     "LABSCOUT_INFRA_REPO": "infra_repo",
