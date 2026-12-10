@@ -95,7 +95,7 @@ export function searchText(h: Host): string {
     .toLowerCase();
 }
 
-/** Parse "10.0.3.0/24, 10.0.0.0/24" or one per line. */
+/** Parse "192.168.1.0/24, 10.0.0.0/24" or one per line. */
 export function parseNetworks(text: string): string[] {
   return text.split(/[\s,]+/).map((s) => s.trim()).filter(Boolean);
 }

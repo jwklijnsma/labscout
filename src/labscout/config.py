@@ -18,7 +18,7 @@ CONFIG_NAMES = ("labscout.yml", ".labscout.yml")
 @dataclass
 class ProxmoxEndpoint:
     name: str
-    url: str                          # https://10.0.3.40:8006
+    url: str                          # https://192.168.1.40:8006
     token_id: str = ""                # user@realm!tokenid (read-only, PVEAuditor is enough)
     token_env: str = ""               # env var holding the token secret
     verify_tls: bool = False
@@ -54,7 +54,7 @@ class Config:
     connect_timeout: float = 0.8
     http_timeout: float = 4.0
     proxmox: list[ProxmoxEndpoint] = field(default_factory=list)
-    netalertx_url: str = ""            # http://10.0.3.58:20212 (NetAlertX API port)
+    netalertx_url: str = ""            # http://192.168.1.58:20212 (NetAlertX API port)
     netalertx_token_env: str = "NETALERTX_API_TOKEN"
     # --- output -------------------------------------------------------------------------
     domain: str = ""                   # home.example.org -> subdomain suggestions
@@ -126,18 +126,18 @@ ollama_host: http://localhost:11434
 model: qwen2.5:14b            # any instruct model; 7-14B is plenty for classification
 
 networks:                     # every range to scan
-  - 10.0.3.0/24
+  - 192.168.1.0/24
   - 10.0.0.0/24
-  - 10.0.2.0/24
+  - 192.168.0.0/24
 exclude: []                   # IPs/CIDRs to skip (printers that dislike port scans, ...)
 
 proxmox:                      # read-only API tokens (PVEAuditor) per cluster/standalone node
   - name: home-cluster
-    url: https://10.0.3.40:8006
+    url: https://192.168.1.40:8006
     token_id: prometheus@pve!monitoring
     token_env: PVE_TOKEN_HOME_CLUSTER
 
-netalertx_url: ""             # e.g. http://10.0.3.58:20212 (token in $NETALERTX_API_TOKEN)
+netalertx_url: ""             # e.g. http://192.168.1.58:20212 (token in $NETALERTX_API_TOKEN)
 
 domain: home.example.org      # subdomain suggestions: <app>.<domain>
 

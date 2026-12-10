@@ -39,7 +39,7 @@ export function ScanPage() {
             <legend>Networks</legend>
             <label className="field">
               <span className="small muted">Empty = the networks from labscout.yml{status?.networks.length ? `: ${status.networks.join(", ")}` : ""}</span>
-              <textarea className="mono" value={nets} onChange={(e) => setNets(e.target.value)} placeholder={(status?.networks || ["10.0.3.0/24"]).join("\n")} rows={3} spellCheck={false} />
+              <textarea className="mono" value={nets} onChange={(e) => setNets(e.target.value)} placeholder={(status?.networks || ["192.168.1.0/24"]).join("\n")} rows={3} spellCheck={false} />
             </label>
             {bad.length > 0 && <p className="hint-warn small">Not a network (or larger than /16): {bad.join(", ")}</p>}
           </fieldset>
