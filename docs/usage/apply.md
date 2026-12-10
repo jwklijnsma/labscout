@@ -4,10 +4,10 @@
 
 ```bash
 labscout review                         # list pending hosts
-labscout review --approve 10.0.3.30 10.0.3.31
+labscout review --approve 192.168.1.30 192.168.1.31
 labscout review --approve-above 0.9
-labscout review --reject 10.0.3.250
-labscout review --set 10.0.3.77=jellyfin:8096/health
+labscout review --reject 192.168.1.250
+labscout review --set 192.168.1.77=jellyfin:8096/health
 ```
 
 `--set IP=APP[:PORT[/PATH]]` identifies a host by hand. The host is then approved with source

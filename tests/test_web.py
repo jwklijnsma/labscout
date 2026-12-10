@@ -110,9 +110,9 @@ def run_job(base, action, options=None):
 # ------------------------------------------------------------------ option whitelist
 
 def test_build_argv_whitelist():
-    argv = build_argv("run", {"networks": ["10.0.3.0/24", "10.0.0.7"], "model": "qwen2.5:14b",
+    argv = build_argv("run", {"networks": ["192.168.1.0/24", "10.0.0.7"], "model": "qwen2.5:14b",
                               "workers": 2, "no_ai": True})
-    assert argv == ["run", "10.0.3.0/24", "10.0.0.7/32", "--no-ai", "--model=qwen2.5:14b", "--workers=2"]
+    assert argv == ["run", "192.168.1.0/24", "10.0.0.7/32", "--no-ai", "--model=qwen2.5:14b", "--workers=2"]
     assert build_argv("scan", {}) == ["scan", "--no-identify"]
     assert build_argv("identify", {"force": True}) == ["identify", "--force"]
     assert build_argv("apply", {"netbox": True, "dry_run": True}) == ["apply", "--netbox", "--dry-run"]
@@ -122,10 +122,10 @@ def test_build_argv_whitelist():
 @pytest.mark.parametrize("action,opts", [
     ("serve", {}), ("doctor", {}), ("init", {}),
     ("run", {"networks": ["10.0.0.0/8"]}), ("run", {"networks": ["-oX /tmp/x"]}),
-    ("run", {"networks": "10.0.3.0/24"}), ("run", {"model": "--host=http://evil"}),
+    ("run", {"networks": "192.168.1.0/24"}), ("run", {"model": "--host=http://evil"}),
     ("run", {"model": "a b"}), ("run", {"workers": 50}), ("run", {"no_ai": "yes"}),
     ("run", {"state_dir": "/etc"}), ("run", {"config": "/etc/passwd"}),
-    ("run", {"ollama_host": "http://evil:11434"}), ("identify", {"networks": ["10.0.3.0/24"]}),
+    ("run", {"ollama_host": "http://evil:11434"}), ("identify", {"networks": ["192.168.1.0/24"]}),
     ("apply", {}), ("apply", {"netbox": True, "infra_repo": "/tmp"}),
 ])
 def test_build_argv_refuses(action, opts):
@@ -196,18 +196,18 @@ def test_host_edits(web, grafana_host, mystery_host):
     d = requests.get(base + "/api/hosts", headers=AUTH).json()
     assert [h["ip"] for h in d["hosts"]] and d["counts"]["pending"] == 2
 
-    r = requests.post(base + "/api/hosts/10.0.3.99", headers=POST,
+    r = requests.post(base + "/api/hosts/192.168.1.99", headers=POST,
                       json={"app": "kitchenowl", "web_port": 8085, "health_path": "/api/health", "note": "recipes"})
     h = r.json()
     assert h["identity"]["source"] == "manual" and h["decision"] == "approved" and h["note"] == "recipes"
 
     for bad in ({"decision": "maybe"}, {"app": "<script>"}, {"web_port": 70000},
                 {"health_path": "javascript:alert(1)"}):
-        assert requests.post(base + "/api/hosts/10.0.3.99", json=bad, headers=POST).status_code == 400, bad
+        assert requests.post(base + "/api/hosts/192.168.1.99", json=bad, headers=POST).status_code == 400, bad
     assert requests.post(base + "/api/hosts/10.9.9.9", json={"decision": "approved"}, headers=POST).status_code == 404
 
     r = requests.post(base + "/api/hosts", headers=POST,
-                      json={"ips": ["10.0.3.116", "10.0.3.99"], "decision": "rejected"})
+                      json={"ips": ["192.168.1.116", "192.168.1.99"], "decision": "rejected"})
     assert {h["decision"] for h in r.json()["hosts"]} == {"rejected"}
     assert {h.decision for h in state.load(app.cfg.state_dir)} == {"rejected"}
 
@@ -223,7 +223,7 @@ def test_approve_above_and_plan(web, grafana_host, mystery_host):
     assert requests.post(base + "/api/review/approve-above", json={"threshold": 5}, headers=POST).status_code == 400
     p = requests.get(base + "/api/plan", headers=AUTH).json()
     assert [m["app"] for m in p["plan"]["monitoring"]] == ["grafana"]
-    assert "10.0.3.99" in p["plan"]["skipped"] and p["report"].startswith("# labscout report")
+    assert "192.168.1.99" in p["plan"]["skipped"] and p["report"].startswith("# labscout report")
     p = requests.get(base + "/api/plan?include_pending=1", headers=AUTH).json()
     assert len(p["plan"]["netbox"]) == 2
     assert requests.get(base + "/api/download/report.md", headers=AUTH).status_code == 404
@@ -292,7 +292,7 @@ def test_host_edits_wait_for_a_running_scan(web, grafana_host):
     from labscout.web.server import Job
     fake = Job(id="x", action="scan", argv=[], options={}, status="running")
     app.jobs["x"] = fake
-    r = requests.post(base + "/api/hosts/10.0.3.116", json={"decision": "approved"}, headers=POST)
+    r = requests.post(base + "/api/hosts/192.168.1.116", json={"decision": "approved"}, headers=POST)
     assert r.status_code == 409
     fake.status = "done"
-    assert requests.post(base + "/api/hosts/10.0.3.116", json={"decision": "approved"}, headers=POST).status_code == 200
+    assert requests.post(base + "/api/hosts/192.168.1.116", json={"decision": "approved"}, headers=POST).status_code == 200

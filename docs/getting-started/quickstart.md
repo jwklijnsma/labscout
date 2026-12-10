@@ -12,8 +12,8 @@ The table shows every host with its identification, the confidence and where it 
 
 ```bash
 labscout review --approve-above 0.9          # accept the confident ones
-labscout review --set 10.0.3.77=jellyfin:8096/health
-labscout review --reject 10.0.3.250          # never plan this host
+labscout review --set 192.168.1.77=jellyfin:8096/health
+labscout review --reject 192.168.1.250          # never plan this host
 labscout plan                                # labscout-data/report.md + plan.json
 labscout apply --netbox --infra --dry-run
 labscout apply --netbox --infra

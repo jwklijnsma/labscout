@@ -51,35 +51,35 @@ def guest(vmid, node, name, *tags, **kw) -> ProxmoxGuest:
 
 def sample_hosts() -> list[Host]:
     return [
-        Host(ip="10.0.3.116", hostname="grafana.lan", sources=["nmap", "proxmox"],
+        Host(ip="192.168.1.116", hostname="grafana.lan", sources=["nmap", "proxmox"],
              ports=[Port(22, service="ssh", product="OpenSSH", version="9.6"), Port(3000, service="http")],
              http=[HttpInfo(3000, status=302, title="Grafana", location="/login")],
              proxmox=guest(118, "node05", "grafana", "community-script", "monitoring", cores=2, memory_mb=2048),
              identity=ident("grafana", "Grafana", "monitoring", 0.99, "rule", 3000, "/api/health", "11.2.0",
                             ["page title is Grafana", "port 3000"]), decision="approved"),
-        Host(ip="10.0.3.99", sources=["nmap", "proxmox"], ports=[Port(8085, service="http"), Port(22, service="ssh")],
+        Host(ip="192.168.1.99", sources=["nmap", "proxmox"], ports=[Port(8085, service="http"), Port(22, service="ssh")],
              http=[HttpInfo(8085, status=200, title="Kitchen Owl")],
              proxmox=guest(170, "node06", "recipes", "community-script", cores=1, memory_mb=1024),
              identity=ident("kitchenowl", "KitchenOwl", "home", 0.82, "ai", 8085, "/api/health",
                             reasons=["page title is Kitchen Owl", "Flask app on 8085, as the community script installs it"],
                             description="Grocery list and recipe manager"),
              decision="approved"),
-        Host(ip="10.0.3.40", sources=["proxmox"], ports=[Port(8006, service="https"), Port(22, service="ssh")],
+        Host(ip="192.168.1.40", sources=["proxmox"], ports=[Port(8006, service="https"), Port(22, service="ssh")],
              proxmox=ProxmoxGuest(endpoint="home-cluster", node="node04", type="node", name="node04"),
              identity=ident("proxmox-ve", "Proxmox VE node", "virtualisation", 1.0, "proxmox", 8006)),
-        Host(ip="10.0.3.58", sources=["nmap", "proxmox"], ports=[Port(20211, service="http")],
+        Host(ip="192.168.1.58", sources=["nmap", "proxmox"], ports=[Port(20211, service="http")],
              http=[HttpInfo(20211, status=200, title="NetAlertX")], proxmox=guest(160, "node04", "netalertx"),
              identity=ident("netalertx", "NetAlertX", "network", 0.96, "rule+ai", 20211,
                             metrics_port=20211, metrics_path="/metrics"), decision="approved"),
         Host(ip="10.0.0.14", mac="BC:24:11:AA:01:02", vendor="Proxmox", sources=["nmap", "netalertx"],
              ports=[Port(8007, service="https")], identity=ident("pbs", "Proxmox Backup Server", "storage", 0.71, "ai", 8007),
              decision="approved"),
-        Host(ip="10.0.2.31", mac="00:17:88:12:34:56", vendor="Signify (Philips Hue)", sources=["nmap", "netalertx"],
+        Host(ip="192.168.0.31", mac="00:17:88:12:34:56", vendor="Signify (Philips Hue)", sources=["nmap", "netalertx"],
              ports=[Port(80, service="http"), Port(443, service="https")],
              http=[HttpInfo(80, status=200, title="hue personal wireless lighting")],
              identity=ident("philips-hue", "Philips Hue bridge", "iot", 0.55, "ai", 80)),
-        Host(ip="10.0.2.77", mac="3C:22:FB:00:11:22", vendor="Apple", sources=["netalertx"]),
-        Host(ip="10.0.3.250", sources=["nmap"], ports=[Port(9100, service="jetdirect")],
+        Host(ip="192.168.0.77", mac="3C:22:FB:00:11:22", vendor="Apple", sources=["netalertx"]),
+        Host(ip="192.168.1.250", sources=["nmap"], ports=[Port(9100, service="jetdirect")],
              identity=ident("printer", "Printer", "printer", 0.6, "rule", 0), decision="rejected"),
     ]
 
@@ -91,8 +91,8 @@ def demo_job() -> Job:
                  "nmap: 3 networks, 58 ports (-sV --version-light -T4)",
                  "proxmox home-cluster: 9 nodes, 74 guests",
                  "identifying 8 hosts (model: qwen2.5:14b)",
-                 "  10.0.3.116      grafana                      grafana (rule 0.99)",
-                 "  10.0.3.99       recipes                      kitchenowl (ai 0.82)",
+                 "  192.168.1.116      grafana                      grafana (rule 0.99)",
+                 "  192.168.1.99       recipes                      kitchenowl (ai 0.82)",
                  "saved labscout-data/hosts.json; next: labscout review, then labscout plan / apply",
                  "written: labscout-data/report.md, labscout-data/plan.json"]:
         j.add_line(line)
@@ -128,15 +128,15 @@ def main() -> int:
 
     cfg = Config()
     cfg.state_dir = str(tmp / "state")
-    cfg.networks = ["10.0.3.0/24", "10.0.0.0/24", "10.0.2.0/24"]
+    cfg.networks = ["192.168.1.0/24", "10.0.0.0/24", "192.168.0.0/24"]
     cfg.domain = "home.example.org"
     cfg.netbox_url = "https://netbox.home.example.org"
     cfg.ollama_host, cfg.model = url, mock_ollama.MODEL
-    cfg.proxmox = [ProxmoxEndpoint(name="home-cluster", url="https://10.0.3.40:8006",
+    cfg.proxmox = [ProxmoxEndpoint(name="home-cluster", url="https://192.168.1.40:8006",
                                    token_id="labscout@pve!scan", token_env="PVE_TOKEN_HOME_CLUSTER"),
-                   ProxmoxEndpoint(name="node01", url="https://10.0.3.20:8006",
+                   ProxmoxEndpoint(name="node01", url="https://192.168.1.20:8006",
                                    token_id="labscout@pve!scan", token_env="PVE_TOKEN_NODE01")]
-    cfg.netalertx_url = "http://10.0.3.58:20212"
+    cfg.netalertx_url = "http://192.168.1.58:20212"
     cfg.infra_repo = str(tmp / "infra")
     state.save(cfg.state_dir, sample_hosts())
 
@@ -165,7 +165,7 @@ def main() -> int:
             if suffix:
                 pg.close()
                 continue
-            pg.goto(base + "/#/hosts/10.0.3.99")
+            pg.goto(base + "/#/hosts/192.168.1.99")
             pg.wait_for_selector(".host-drawer")
             shot(pg, "host-detail")
             pg.goto(base + "/#/plan")

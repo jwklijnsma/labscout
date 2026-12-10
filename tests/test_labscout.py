@@ -11,20 +11,20 @@ from labscout.models import Host, HttpInfo, Identity, Port, ProxmoxGuest
 from labscout.plan import build, infra_resolve, patch_apps_yml
 
 NMAP_XML = """<?xml version="1.0"?><nmaprun>
-<host><status state="up"/><address addr="10.0.3.116" addrtype="ipv4"/>
+<host><status state="up"/><address addr="192.168.1.116" addrtype="ipv4"/>
  <address addr="BC:24:11:AA:BB:CC" addrtype="mac" vendor="Proxmox Server Solutions"/>
  <hostnames><hostname name="grafana.lan"/></hostnames>
  <ports><port protocol="tcp" portid="3000"><state state="open"/><service name="http" product="Grafana http"/></port>
  <port protocol="tcp" portid="23"><state state="closed"/></port></ports></host>
-<host><status state="down"/><address addr="10.0.3.5" addrtype="ipv4"/></host>
+<host><status state="down"/><address addr="192.168.1.5" addrtype="ipv4"/></host>
 </nmaprun>"""
 
 
 # ----------------------------------------------------------------------------- discovery
 def test_parse_nmap_xml():
     hosts = parse_nmap_xml(NMAP_XML)
-    assert list(hosts) == ["10.0.3.116"]
-    h = hosts["10.0.3.116"]
+    assert list(hosts) == ["192.168.1.116"]
+    h = hosts["192.168.1.116"]
     assert h.mac == "bc:24:11:aa:bb:cc" and h.vendor.startswith("Proxmox")
     assert h.hostname == "grafana.lan"
     assert [(p.port, p.product) for p in h.ports] == [(3000, "Grafana http")]
@@ -36,10 +36,10 @@ def test_targets_and_ports():
 
 
 def test_merge_proxmox_by_ip_and_mac():
-    net = {"10.0.3.10": Host(ip="10.0.3.10", mac="aa:aa:aa:aa:aa:aa", ports=[Port(80)])}
+    net = {"192.168.1.10": Host(ip="192.168.1.10", mac="aa:aa:aa:aa:aa:aa", ports=[Port(80)])}
     pve = [(ProxmoxGuest(name="web", type="lxc", vmid=1), [], ["aa:aa:aa:aa:aa:aa"]),
-           (ProxmoxGuest(name="off", type="lxc", vmid=2, status="stopped"), ["10.0.3.20"], [])]
-    hosts = merge(net, pve, [{"ip": "10.0.3.10", "mac": "", "name": "webby", "vendor": "X"}])
+           (ProxmoxGuest(name="off", type="lxc", vmid=2, status="stopped"), ["192.168.1.20"], [])]
+    hosts = merge(net, pve, [{"ip": "192.168.1.10", "mac": "", "name": "webby", "vendor": "X"}])
     assert [h.name for h in hosts] == ["web", "off"]
     assert "netalertx" in hosts[0].sources and hosts[0].vendor == "X"
 
@@ -52,13 +52,13 @@ def test_rule_title_beats_port(grafana_host):
 
 
 def test_rule_port_only_is_weak():
-    h = Host(ip="10.0.3.9", ports=[Port(3000)])
+    h = Host(ip="192.168.1.9", ports=[Port(3000)])
     ident = fingerprints.match(h)
     assert ident.confidence < 0.85          # 3000 is Grafana *or* AdGuard *or* Homelable...
 
 
 def test_distinctive_port():
-    h = Host(ip="10.0.3.2", ports=[Port(9100)])
+    h = Host(ip="192.168.1.2", ports=[Port(9100)])
     assert fingerprints.match(h).app == "node-exporter"
 
 
@@ -109,8 +109,8 @@ def test_state_roundtrip_keeps_decisions(cfg, grafana_host, mystery_host):
     grafana_host.identity = fingerprints.match(grafana_host)
     state.save(cfg.state_dir, [grafana_host, mystery_host])
     loaded = state.load(cfg.state_dir)
-    assert [h.ip for h in loaded] == ["10.0.3.99", "10.0.3.116"]
-    fresh = Host(ip="10.0.3.116", ports=grafana_host.ports, http=grafana_host.http,
+    assert [h.ip for h in loaded] == ["192.168.1.99", "192.168.1.116"]
+    fresh = Host(ip="192.168.1.116", ports=grafana_host.ports, http=grafana_host.http,
                  proxmox=grafana_host.proxmox, hostname="grafana.lan")
     state.carry_over([fresh], loaded)
     assert fresh.decision == "approved" and fresh.identity.app == "grafana"
@@ -154,7 +154,7 @@ def test_plan_and_patch(cfg, tmp_path, grafana_host, mystery_host):
     assert plan.catalog_add == {"kitchenowl": {"port": 8085, "probe_path": "/api/health",
                                                "subdomain": "kitchenowl"}}
     assert plan.aliases_add == {"recipes": "kitchenowl"}      # guest name != app
-    assert {n["ip"]: n["dns_name"] for n in plan.netbox}["10.0.3.99"] == "kitchenowl.home.example.org"
+    assert {n["ip"]: n["dns_name"] for n in plan.netbox}["192.168.1.99"] == "kitchenowl.home.example.org"
     new = patch_apps_yml(APPS_YML, plan)
     assert "# comment that must survive" in new
     data = yaml.safe_load(new)
@@ -217,7 +217,7 @@ def test_http_info_roundtrip():
 
 
 def test_http_probe_survives_a_device_that_stalls_mid_body():
-    """A device that sends headers and then stops (seen on 10.0.2.35:81) must not stop the scan."""
+    """A device that sends headers and then stops (seen on 192.168.0.35:81) must not stop the scan."""
     import socket
     import threading
     import time

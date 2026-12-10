@@ -6,15 +6,15 @@ variables. Later sources win. `labscout init` writes a sample.
 ```yaml
 ollama_host: http://localhost:11434
 model: qwen2.5:14b
-networks: [10.0.3.0/24, 10.0.0.0/24, 10.0.2.0/24]
+networks: [192.168.1.0/24, 10.0.0.0/24, 192.168.0.0/24]
 exclude: []
 proxmox:
   - name: home-cluster
-    url: https://10.0.3.40:8006
+    url: https://192.168.1.40:8006
     token_id: labscout@pve!scan
     token_env: PVE_TOKEN_HOME_CLUSTER
     verify_tls: false
-netalertx_url: http://10.0.3.58:20212
+netalertx_url: http://192.168.1.58:20212
 domain: home.example.org
 netbox_url: https://netbox.home.example.org
 netbox_tag: labscout
