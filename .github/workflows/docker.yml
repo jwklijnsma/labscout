@@ -104,16 +104,25 @@ jobs:
         run: |
           set -euo pipefail
           docker run --rm labscout:test --version
-          # A fake "Grafana" on the runner, scanned from the container over the host network.
+          # A fake "Grafana" in its own container; the scan shares that container's network,
+          # so it works the same on GitHub-hosted and self-hosted runners (where the job and
+          # the Docker daemon may not share one network namespace or a free port 3000).
+          docker rm -f labscout-fakeapp labscout >/dev/null 2>&1 || true
+          docker run --rm -v "$RUNNER_TEMP:/t" --entrypoint sh labscout:test -c "rm -rf /t/app /t/config /t/data" || true
           mkdir -p "$RUNNER_TEMP/app" "$RUNNER_TEMP/config" "$RUNNER_TEMP/data"
           echo '<html><head><title>Grafana</title></head><body>ok</body></html>' > "$RUNNER_TEMP/app/index.html"
-          (cd "$RUNNER_TEMP/app" && nohup python3 -m http.server 3000 --bind 127.0.0.1 >/dev/null 2>&1 &)
+          docker run -d --name labscout-fakeapp --entrypoint python \
+            -v "$RUNNER_TEMP/app:/app:ro" -w /app labscout:test -m http.server 3000 --bind 127.0.0.1
+          for _ in $(seq 20); do
+            docker exec labscout-fakeapp python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:3000/', timeout=2)" && break
+            sleep 0.5
+          done
           printf 'networks: [127.0.0.1/32]\nports: "3000"\nuse_llm: false\n' > "$RUNNER_TEMP/config/labscout.yml"
           chmod 0777 "$RUNNER_TEMP/data"
-          sleep 1
-          docker run --rm --network host --cap-add NET_RAW --cap-add NET_ADMIN \
+          docker run --rm --network container:labscout-fakeapp --cap-add NET_RAW --cap-add NET_ADMIN \
             -v "$RUNNER_TEMP/config:/config:ro" -v "$RUNNER_TEMP/data:/data" \
             labscout:test run -c /config/labscout.yml
+          docker rm -f labscout-fakeapp >/dev/null
           python3 - "$RUNNER_TEMP/data/hosts.json" <<'EOF'
           import json, sys
           hosts = json.load(open(sys.argv[1]))
@@ -132,17 +141,34 @@ jobs:
             -e LABSCOUT_WEB_TOKEN=ci-token \
             -v "$RUNNER_TEMP/config:/config:ro" -v "$RUNNER_TEMP/data:/data" \
             labscout:test
-          for i in $(seq 30); do
+          for _ in $(seq 30); do
             [ "$(docker inspect -f '{{.State.Health.Status}}' labscout)" = healthy ] && break
             sleep 1
           done
           docker inspect -f 'health: {{.State.Health.Status}}' labscout
           test "$(docker inspect -f '{{.State.Health.Status}}' labscout)" = healthy
-          curl -fsS http://127.0.0.1:8766/ | grep -q '<div id="root">'
-          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8766/api/hosts)" = 401
-          curl -fsS -H "Authorization: Bearer ci-token" http://127.0.0.1:8766/api/hosts | tee /dev/stderr | grep -q '"grafana"'
-          curl -fsS -H "Authorization: Bearer ci-token" -H "X-Labscout: 1" -H "Content-Type: application/json" \
-            -d '{"action":"plan"}' http://127.0.0.1:8766/api/jobs | tee /dev/stderr | grep -q '"status"'
+          # Requests go from inside the container: on a self-hosted runner the job's
+          # 127.0.0.1 is not always the Docker host's.
+          http() {  # http METHOD PATH [TOKEN] -> prints "<status> <body>"
+            docker exec labscout python -c '
+          import sys, urllib.request, urllib.error
+          m, path = sys.argv[1], sys.argv[2]
+          r = urllib.request.Request("http://127.0.0.1:8766" + path, method=m,
+                                     data=b"{\"action\":\"plan\"}" if m == "POST" else None)
+          if len(sys.argv) > 3:
+              r.add_header("Authorization", "Bearer " + sys.argv[3])
+              r.add_header("X-Labscout", "1")
+              r.add_header("Content-Type", "application/json")
+          try:
+              resp = urllib.request.urlopen(r, timeout=10); print(resp.status, resp.read().decode())
+          except urllib.error.HTTPError as e:
+              print(e.code, e.read().decode())
+          ' "$@"
+          }
+          http GET / | grep -q '<div id="root">'
+          http GET /api/hosts | grep -q '^401 '
+          http GET /api/hosts ci-token | tee /dev/stderr | grep -q '"grafana"'
+          http POST /api/jobs ci-token | tee /dev/stderr | grep -q '"status"'
           docker stop -t 15 labscout
           code="$(docker inspect -f '{{.State.ExitCode}}' labscout)"
           echo "exit code after docker stop: $code"
