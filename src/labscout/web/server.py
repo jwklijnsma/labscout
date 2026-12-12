@@ -37,6 +37,10 @@ from .. import __version__, report, state
 from ..models import Identity
 from ..plan import build as build_plan
 
+import requests
+
+from .oidc import OIDC, OIDCError
+
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 STATIC_FILES = {
     "/": ("index.html", "text/html; charset=utf-8"),
@@ -561,12 +565,61 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         self._dispatch("POST")
 
+    # ---- single sign-on (optional OIDC, see oidc.py)
+    def _oidc(self):
+        return getattr(self.app, "oidc", None)
+
+    def _sid(self) -> str | None:
+        oidc = self._oidc()
+        if oidc is None:
+            return None
+        jar = cookies.SimpleCookie()
+        try:
+            jar.load(self.headers.get("Cookie", ""))
+        except cookies.CookieError:
+            return None
+        morsel = jar.get(oidc.cookie)
+        return morsel.value if morsel else None
+
+    def _oidc_user(self) -> str | None:
+        oidc = self._oidc()
+        return oidc.user(self._sid()) if oidc is not None else None
+
+    def _signed_in(self) -> bool:
+        if self._oidc_user():
+            return True
+        authed = getattr(self, "_authed", None)
+        return authed() if authed else self.app.check_token(self._token())
+
+    def _auth_route(self, path: str, qs: dict):
+        oidc = self._oidc()
+        if oidc is None:
+            raise ApiError(404, "single sign-on is not configured")
+        try:
+            if path == "/auth/login":
+                nxt = (qs.get("next") or ["/"])[0]
+                return self._send(302, b"", "text/plain", {"Location": oidc.login_url(nxt)})
+            if path == "/auth/callback":
+                sid, nxt = oidc.callback({k: v[0] for k, v in qs.items()})
+                return self._send(302, b"", "text/plain",
+                                  {"Location": nxt, "Set-Cookie": oidc.cookie_header(sid)})
+            where = oidc.logout(self._sid())
+            return self._send(302, b"", "text/plain",
+                              {"Location": where, "Set-Cookie": oidc.cookie_header("", 0)})
+        except OIDCError as exc:
+            return self._send(403, f"login failed: {exc}\n".encode(), "text/plain; charset=utf-8")
+        except (requests.RequestException, ValueError, KeyError):   # provider down or garbage
+            return self._send(502, b"login failed: the identity provider did not answer\n",
+                              "text/plain; charset=utf-8")
+
     def _dispatch(self, method: str):
         url = urlsplit(self.path)
         path, qs = url.path, parse_qs(url.query)
         try:
             if method == "POST":
                 self._read_body()
+            if method == "GET" and path in ("/auth/login", "/auth/callback", "/auth/logout"):
+                return self._auth_route(path, qs)
             if method == "GET" and path in STATIC_FILES:
                 return self._static(path, qs)
             if not path.startswith("/api/"):
@@ -575,7 +628,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._check_post()
             if path == "/api/login" and method == "POST":
                 return self._login()
-            if not self.app.check_token(self._token()):
+            if not (self._oidc_user() or self.app.check_token(self._token())):
                 raise ApiError(401, "access token required")
             return self._api(method, path, qs)
         except ApiError as exc:
@@ -588,6 +641,9 @@ class Handler(BaseHTTPRequestHandler):
     def _static(self, path: str, qs: dict):
         name, ctype = STATIC_FILES[path]
         token = (qs.get("token") or [None])[0]
+        if (path in ("/", "/index.html") and self._oidc() is not None and not token
+                and "local" not in qs and not self._signed_in()):
+            return self._send(302, b"", "text/plain", {"Location": "/auth/login"})
         if path == "/" and token:
             if not self.app.check_token(token):
                 raise ApiError(401, "wrong access token")
@@ -701,6 +757,13 @@ def serve(cfg, config_path: str | None, bind: str = "127.0.0.1", port: int = 876
             return 2
     app = WebApp(cfg, config_path, token)
     try:
+        try:
+            app.oidc = OIDC.from_env("LABSCOUT", "labscout_session")
+        except (OIDCError, OSError) as exc:
+            print(f"error: single sign-on: {exc}", file=sys.stderr)
+            return 2
+        if app.oidc:
+            print(f"single sign-on: {app.oidc.issuer} (login at {app.oidc.public_url}/auth/login)")
         httpd = make_server(app, bind, port, verbose)
     except OSError as exc:
         print(f"error: cannot listen on {bind}:{port}: {exc}", file=sys.stderr)
